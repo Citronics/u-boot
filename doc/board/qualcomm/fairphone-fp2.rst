@@ -84,7 +84,9 @@ Without a key pressed, U-Boot boots the first operating system it finds:
   card, then on the first partition of the eMMC, the only one it scans as
   none is marked bootable. When the phone is the USB host, standard boot
   first tries USB storage, then the network (a ``boot.scr`` over TFTP, or a
-  PXE ``extlinux`` configuration). The USB ID line, grounded by an OTG
+  PXE ``extlinux`` configuration). A USB disk behind a hub can be missing
+  from the first scan after a reboot from Linux, so U-Boot rescans USB up
+  to three times while it finds no disk. The USB ID line, grounded by an OTG
   adapter, gives the role; ``usb_mode=host`` or ``usb_mode=device`` forces
   it, e.g. on a carrier board that does not ground ID,
 * an image with its own partition table written to the ``userdata``
