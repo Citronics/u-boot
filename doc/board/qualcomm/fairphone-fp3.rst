@@ -63,8 +63,13 @@ Without a key pressed, U-Boot boots the first operating system it finds:
 
 * any standard boot method (extlinux, EFI, ...) on the eMMC partitions,
 * an image with its own partition table written to the ``userdata``
-  partition, booted with the ``extlinux.conf`` of its first partition, as
-  lk2nd does.
+  partition, booted with the ``boot.scr`` or the ``extlinux.conf`` of its
+  first partition. A ``boot.scr`` can choose between A/B slots of that
+  image, for instance for RAUC,
+* a bare filesystem written to the ``userdata`` partition, booted with its
+  ``/boot/boot.scr`` (with the variables standard boot sets: ``devtype``,
+  ``devnum``, ``distro_bootpart``, ``prefix``) or, as lk2nd does, its
+  ``extlinux.conf``.
 
 If nothing can be booted, the boot menu opens.
 

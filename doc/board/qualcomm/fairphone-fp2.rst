@@ -13,7 +13,8 @@ Android boot image, like a 32-bit Linux kernel.
 
 U-Boot reuses what LK leaves running: the display, the eMMC and the PMICs.
 It drives the eMMC, the PM8941 keys, the display console (through the MDP
-pipe LK scans out, including command mode panels) and USB in device mode.
+pipe LK scans out, including command mode panels) and USB in device and
+host mode.
 
 Building
 --------
