@@ -5,6 +5,8 @@
 
 #include <dm.h>
 #include <env.h>
+#include <malloc.h>
+#include <version.h>
 #include <dm/device-internal.h>
 #include <dm/uclass-internal.h>
 #include <fdt_support.h>
@@ -65,6 +67,50 @@ static bool fp2_usb_id_grounded(void)
 	val = pmic_reg_read(pmic, PM8941_MISC_INT_RT_STS);
 
 	return val >= 0 && !(val & USB_ID_RT_STS);
+}
+
+/*
+ * A saved environment holds all the variables of the U-Boot that saved it,
+ * its boot commands included: kept across an update, it would boot the way
+ * the older U-Boot did. An environment saved by another U-Boot, or never
+ * saved, is reset to the defaults of this one and saved, keeping only what
+ * the OS and the user set: the boot counting state Linux writes with
+ * fw_setenv, the label to boot and the USB role.
+ */
+static const char *const fp2_env_keep[] = {
+	"bootcount", "upgrade_available", "pxe_label_override", "usb_mode",
+	"bootdelay",
+};
+
+int misc_init_r(void)
+{
+	char *keep[ARRAY_SIZE(fp2_env_keep)];
+	const char *saved_by = env_get("citronics_env");
+	int i;
+
+	if (saved_by && !strcmp(saved_by, PLAIN_VERSION))
+		return 0;
+
+	for (i = 0; i < ARRAY_SIZE(fp2_env_keep); i++) {
+		const char *val = env_get(fp2_env_keep[i]);
+
+		keep[i] = val ? strdup(val) : NULL;
+	}
+
+	env_set_default(NULL, 0);
+
+	for (i = 0; i < ARRAY_SIZE(fp2_env_keep); i++) {
+		if (keep[i])
+			env_set(fp2_env_keep[i], keep[i]);
+		free(keep[i]);
+	}
+	env_set("citronics_env", PLAIN_VERSION);
+
+	log_info("Environment: not saved by this U-Boot, reset to its defaults\n");
+	if (env_save())
+		log_err("Environment: could not be saved\n");
+
+	return 0;
 }
 
 /*

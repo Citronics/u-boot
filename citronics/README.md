@@ -35,10 +35,12 @@ Boot it from RAM first, then flash it:
 The Fairphone 3 also needs an empty overlay in its `dtbo` partition; see
 `fairphone-fp3.rst`.
 
-A phone with an environment saved by `saveenv` keeps the commands of the
-U-Boot that saved it, which hides changes to the default environment (such
-as the Fairphone 2 rescanning USB for a disk). After an update, run
-`env default -a` and `saveenv` at the U-Boot prompt.
+On the Fairphone 2, an environment saved by another build of U-Boot is
+reset to the built-in one at the first boot, keeping only the boot counting
+state, `pxe_label_override`, `usb_mode` and `bootdelay` (see
+`fairphone-fp2.rst`). On the Fairphone 3, a saved environment keeps the
+commands of the U-Boot that saved it: after an update, run `env default -a`
+and `saveenv` at the U-Boot prompt.
 
 ## Releases
 

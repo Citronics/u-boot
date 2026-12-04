@@ -71,9 +71,27 @@ used, e.g. ``tftpboot ${kernel_addr_r} zImage``.
 
 ``saveenv`` stores the environment, in two copies, at the end of the
 ``boot`` partition, after the U-Boot image. Flashing U-Boot keeps it,
-erasing ``boot`` clears it. A saved environment replaces the built-in one,
-also after an update of U-Boot: ``env default -a; saveenv`` goes back to the
-built-in one.
+erasing ``boot`` clears it. An environment saved by another build of U-Boot,
+or never saved, is reset to the built-in one at boot and saved, keeping only
+``bootcount``, ``upgrade_available``, ``pxe_label_override``, ``usb_mode``
+and ``bootdelay``: a U-Boot update never boots with the commands of the
+previous one. ``citronics_env`` names the build that saved it. Linux reads
+and writes it with ``fw_printenv`` and ``fw_setenv`` (libubootenv), at the
+offsets of the two copies in the ``boot`` partition: its size minus
+``0x20000`` and minus ``0x40000``, ``0x20000`` bytes each.
+
+Boot counting lets the operating system try an update. With
+``upgrade_available=1``, each boot increments ``bootcount``, saved, and
+starts the watchdog (30 s, then fed by Linux's ``qcom_wdt``). The watchdog
+barely counts while the CPUs idle: it resets a kernel that hangs with a CPU
+running. For the other hangs, an ``extlinux.conf`` label can arm Linux's
+softdog with ``softdog.soft_active_on_boot=${upgrade_available}``, which
+U-Boot expands. Past
+``bootlimit`` (2) attempts, ``altbootcmd`` boots the ``extlinux.conf`` label
+``previous`` instead of the default one. The operating system sets
+``upgrade_available=1 bootcount=0`` with an update and
+``upgrade_available=0`` once it has booted. Without ``upgrade_available``,
+nothing is counted and the watchdog stays off.
 
 On a board without a panel LK leaves the display subsystem off: U-Boot then
 leaves it alone, sets ``headless=1`` and skips the screen and key menu, only
