@@ -75,21 +75,24 @@ static bool fp2_usb_id_grounded(void)
 #define PM8941_SMBB_BAT_PRES_STATUS	0x1208
 #define BAT_PRES_STATUS_PRESENT		BIT(7)
 
-static bool fp2_battery_present(void)
+/*
+ * Returns "1" for a battery, NULL for none, "unknown" when the charger cannot
+ * be read: an unknown battery is treated as present (phone tree, phone
+ * charger floor), as the phone is the setup where a wrong guess costs least.
+ */
+static const char *fp2_battery(void)
 {
 	struct udevice *pmic;
-	int val;
+	int ret, val;
 
-	if (uclass_get_device_by_name(UCLASS_PMIC, "pm8941@0", &pmic))
-		return false;
-
-	val = pmic_reg_read(pmic, PM8941_SMBB_BAT_PRES_STATUS);
+	ret = uclass_get_device_by_name(UCLASS_PMIC, "pm8941@0", &pmic);
+	val = ret ?: pmic_reg_read(pmic, PM8941_SMBB_BAT_PRES_STATUS);
 	if (val < 0) {
 		log_err("Battery: presence unknown (%d)\n", val);
-		return false;
+		return "unknown";
 	}
 
-	return val & BAT_PRES_STATUS_PRESENT;
+	return val & BAT_PRES_STATUS_PRESENT ? "1" : NULL;
 }
 
 /*
@@ -222,7 +225,7 @@ static int do_fp2_carrier(struct cmd_tbl *cmdtp, int flag, int argc,
 	}
 
 	if (scan.hub && env_get("battery")) {
-		log_info("Carrier: hub %04x:%04x, but a battery is fitted: phone\n",
+		log_info("Carrier: hub %04x:%04x, but a battery is fitted or unknown: phone\n",
 			 LAN9514_VID, LAN9514_PID);
 	} else if (scan.hub) {
 		env_set("carrier", "limeboard");
@@ -259,15 +262,16 @@ U_BOOT_CMD(fp2_carrier, 1, 0, do_fp2_carrier,
  */
 void qcom_late_init(void)
 {
-	bool battery = fp2_battery_present();
+	const char *battery = fp2_battery();
 
 	env_set("headless", fp2_display_on() ? NULL : "1");
 	env_set("usb_id_host", fp2_usb_id_grounded() ? "1" : NULL);
 	env_set("ud_dev", NULL);
-	env_set("battery", battery ? "1" : NULL);
+	env_set("battery", battery);
 	fp2_set_phone();
 
-	log_info("Battery: %s\n", battery ? "present" : "absent");
+	if (!battery || !strcmp(battery, "1"))
+		log_info("Battery: %s\n", battery ? "present" : "absent");
 }
 
 /*
@@ -435,9 +439,9 @@ static int fp2_fixup_bootargs(void *blob)
 		return -FDT_ERR_NOSPACE;
 
 	snprintf(buf, len,
-		 "%s%scitronics.carrier=%s citronics.battery=%d citronics.display=%d",
+		 "%s%scitronics.carrier=%s citronics.battery=%s citronics.display=%d",
 		 args, *args ? " " : "", carrier ?: "none",
-		 !!env_get("battery"), fp2_display_on());
+		 env_get("battery") ?: "0", fp2_display_on());
 	ret = fdt_setprop_string(blob, node, "bootargs", buf);
 	free(buf);
 
