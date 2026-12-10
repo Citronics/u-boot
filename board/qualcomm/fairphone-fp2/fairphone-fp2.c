@@ -343,6 +343,71 @@ static int fp2_fixup_wcnss(void *blob)
 	return 0;
 }
 
+/*
+ * Both device trees of the OS image describe the panel on DSI0. Enable the
+ * display subsystem, DSI0 and its PHY when LK set up a panel, and disable
+ * them otherwise, whichever tree was loaded.
+ */
+static int fp2_fixup_display(void *blob)
+{
+	enum fdt_status status;
+	const fdt32_t *phys;
+	int mdss, dsi, phy, ret;
+
+	status = fp2_display_on() ? FDT_STATUS_OKAY : FDT_STATUS_DISABLED;
+
+	mdss = fdt_node_offset_by_compatible(blob, -1, "qcom,mdss");
+	if (mdss < 0)
+		return 0;
+
+	/* DSI0 comes first among the DSI controllers of the MDSS */
+	fdt_for_each_subnode(dsi, blob, mdss) {
+		if (!fdt_node_check_compatible(blob, dsi, "qcom,mdss-dsi-ctrl"))
+			break;
+	}
+
+	ret = fdt_set_node_status(blob, mdss, status);
+	if (ret || dsi < 0)
+		return ret;
+
+	ret = fdt_set_node_status(blob, dsi, status);
+	if (ret)
+		return ret;
+
+	phys = fdt_getprop(blob, dsi, "phys", NULL);
+	if (!phys)
+		return 0;
+
+	phy = fdt_node_offset_by_phandle(blob, fdt32_to_cpu(*phys));
+	if (phy < 0)
+		return 0;
+
+	return fdt_set_node_status(blob, phy, status);
+}
+
+/*
+ * The charger folds the USB input back when it falls to its minimum input
+ * voltage, 4.45 V in the phone device tree. Without a battery to cover the
+ * deficit, the supply of the whole phone collapses: lower the floor to the
+ * 4.3 V of the carrier device tree.
+ */
+#define FP2_MIN_INPUT_UV_NO_BATTERY	4300000
+
+static int fp2_fixup_charger(void *blob)
+{
+	int node;
+
+	if (env_get("battery") || env_get("carrier"))
+		return 0;
+
+	node = fdt_node_offset_by_compatible(blob, -1, "qcom,pm8941-charger");
+	if (node < 0)
+		return 0;
+
+	return fdt_setprop_u32(blob, node, "qcom,minimum-input-voltage",
+			       FP2_MIN_INPUT_UV_NO_BATTERY);
+}
+
 int ft_board_setup(void *blob, struct bd_info *bd)
 {
 	int ret;
@@ -351,5 +416,13 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 	if (ret)
 		return ret;
 
-	return fp2_fixup_panel(blob);
+	ret = fp2_fixup_panel(blob);
+	if (ret)
+		return ret;
+
+	ret = fp2_fixup_display(blob);
+	if (ret)
+		return ret;
+
+	return fp2_fixup_charger(blob);
 }
