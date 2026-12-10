@@ -152,12 +152,14 @@ U-Boot chooses the file in it at every boot, in ``fdtfile``:
 * ``qcom-msm8974pro-fairphone-fp2-rig.dtb``, the carrier, when the
   ``fp2_carrier`` command, run after the USB scan of a boot as USB host,
   finds the carrier's hub (a LAN9514, ``0424:9514``) on the micro-USB port
-  and no battery is fitted. A battery keeps the phone tree.
+  and no battery is fitted. A battery, or a charger that cannot be read,
+  keeps the phone tree.
 
 These variables describe the boot and are set again at every boot, never
 kept from a saved environment:
 
-* ``battery``: ``1`` when the PM8941 charger detects a battery,
+* ``battery``: ``1`` when the PM8941 charger detects a battery, ``unknown``
+  when it cannot be read,
 * ``carrier``: ``limeboard`` on the carrier, unset otherwise,
 * ``carrier_rev``: the ``bcdDevice``, in hexadecimal, of the carrier's I/O
   microcontroller (manufacturer "Citronics", product "Limeboard I/O") when
@@ -177,4 +179,4 @@ battery or a carrier, it lowers the charger's
 setup to the kernel command line, which also tells the operating system
 that U-Boot chose the device tree::
 
-  citronics.carrier=limeboard|none citronics.battery=0|1 citronics.display=0|1
+  citronics.carrier=limeboard|none citronics.battery=0|1|unknown citronics.display=0|1
