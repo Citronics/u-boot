@@ -408,6 +408,42 @@ static int fp2_fixup_charger(void *blob)
 			       FP2_MIN_INPUT_UV_NO_BATTERY);
 }
 
+/*
+ * Tell the OS the setup U-Boot detected; "citronics.carrier=" also marks
+ * a device tree chosen by U-Boot.
+ */
+static int fp2_fixup_bootargs(void *blob)
+{
+	const char *carrier = env_get("carrier");
+	const char *args;
+	char *buf;
+	int node, len, ret;
+
+	node = fdt_find_or_add_subnode(blob, 0, "chosen");
+	if (node < 0)
+		return node;
+
+	args = fdt_getprop(blob, node, "bootargs", NULL);
+	if (!args)
+		args = "";
+	if (strstr(args, "citronics.carrier="))
+		return 0;
+
+	len = strlen(args) + 128;
+	buf = malloc(len);
+	if (!buf)
+		return -FDT_ERR_NOSPACE;
+
+	snprintf(buf, len,
+		 "%s%scitronics.carrier=%s citronics.battery=%d citronics.display=%d",
+		 args, *args ? " " : "", carrier ?: "none",
+		 !!env_get("battery"), fp2_display_on());
+	ret = fdt_setprop_string(blob, node, "bootargs", buf);
+	free(buf);
+
+	return ret;
+}
+
 int ft_board_setup(void *blob, struct bd_info *bd)
 {
 	int ret;
@@ -424,5 +460,9 @@ int ft_board_setup(void *blob, struct bd_info *bd)
 	if (ret)
 		return ret;
 
-	return fp2_fixup_charger(blob);
+	ret = fp2_fixup_charger(blob);
+	if (ret)
+		return ret;
+
+	return fp2_fixup_bootargs(blob);
 }
