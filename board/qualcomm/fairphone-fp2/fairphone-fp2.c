@@ -3,6 +3,7 @@
  * Fairphone 2
  */
 
+#include <command.h>
 #include <dm.h>
 #include <env.h>
 #include <malloc.h>
@@ -16,6 +17,7 @@
 #include <linux/bitops.h>
 #include <linux/libfdt.h>
 #include <power/pmic.h>
+#include <usb.h>
 #include <vsprintf.h>
 
 /* MMCC: power domain and bus clock of the display subsystem */
@@ -148,6 +150,105 @@ int misc_init_r(void)
 
 	return 0;
 }
+
+/*
+ * In its Default mode, the Limeboard carrier grounds the USB ID line and
+ * puts its hub, a LAN9514, on the micro-USB port; its I/O microcontroller
+ * sits behind the hub. The hub alone identifies the carrier, unless a
+ * battery is fitted: then the phone only borrows the carrier's hub.
+ */
+#define LAN9514_VID	0x0424
+#define LAN9514_PID	0x9514
+
+struct fp2_carrier_scan {
+	bool hub;
+	struct usb_device *io;
+};
+
+static void fp2_carrier_walk(struct udevice *hub, bool root,
+			     struct fp2_carrier_scan *scan)
+{
+	struct udevice *dev;
+
+	device_foreach_child(dev, hub) {
+		struct usb_device *udev;
+
+		if (!device_active(dev))
+			continue;
+
+		switch (device_get_uclass_id(dev)) {
+		case UCLASS_BLK:
+		case UCLASS_BOOTDEV:
+		case UCLASS_USB_EMUL:
+			continue;
+		default:
+			break;
+		}
+
+		udev = dev_get_parent_priv(dev);
+		if (!udev)
+			continue;
+
+		if (root && udev->descriptor.idVendor == LAN9514_VID &&
+		    udev->descriptor.idProduct == LAN9514_PID)
+			scan->hub = true;
+
+		if (!strcmp(udev->mf, "Citronics") &&
+		    !strcmp(udev->prod, "Limeboard I/O"))
+			scan->io = udev;
+
+		if (device_get_uclass_id(dev) == UCLASS_USB_HUB)
+			fp2_carrier_walk(dev, false, scan);
+	}
+}
+
+static int do_fp2_carrier(struct cmd_tbl *cmdtp, int flag, int argc,
+			  char *const argv[])
+{
+	struct fp2_carrier_scan scan = {};
+	struct udevice *bus, *root;
+
+	fp2_set_phone();
+
+	for (uclass_find_first_device(UCLASS_USB, &bus);
+	     bus;
+	     uclass_find_next_device(&bus)) {
+		if (!device_active(bus))
+			continue;
+
+		device_find_first_child(bus, &root);
+		if (root && device_active(root))
+			fp2_carrier_walk(root, true, &scan);
+	}
+
+	if (scan.hub && env_get("battery")) {
+		log_info("Carrier: hub %04x:%04x, but a battery is fitted: phone\n",
+			 LAN9514_VID, LAN9514_PID);
+	} else if (scan.hub) {
+		env_set("carrier", "limeboard");
+		env_set("fdtfile", FP2_FDT_CARRIER);
+		log_info("Carrier: Limeboard (hub %04x:%04x)\n",
+			 LAN9514_VID, LAN9514_PID);
+	}
+
+	if (scan.io) {
+		char rev[5];
+
+		snprintf(rev, sizeof(rev), "%04x",
+			 scan.io->descriptor.bcdDevice);
+		env_set("carrier_rev", rev);
+		log_info("Carrier: %s %s, revision %s, serial %s\n",
+			 scan.io->mf, scan.io->prod, rev, scan.io->serial);
+	}
+
+	return CMD_RET_SUCCESS;
+}
+
+U_BOOT_CMD(fp2_carrier, 1, 0, do_fp2_carrier,
+	   "detect the carrier board on USB and choose the device tree",
+	   "\n"
+	   "  sets fdtfile, carrier and carrier_rev from the USB devices found\n"
+	   "  by \"usb start\"");
 
 /*
  * Variables describing this boot only, which a saved environment must not
