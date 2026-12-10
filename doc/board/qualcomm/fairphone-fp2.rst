@@ -139,3 +139,42 @@ to the menu. Ejecting the disk on the host also ends the USB disk mode.
 From the USB serial console, ``run ums_userdata`` and ``run fastboot_usb``
 switch USB to the USB disk and fastboot modes, and ``run lk_fastboot``
 reboots into the fastboot mode of LK.
+
+Setup detection
+---------------
+
+One operating system image boots the phone, with or without a battery or a
+panel, and the Limeboard carrier board, which has neither. Its
+``extlinux.conf`` names a directory of device trees with ``fdtdir``, and
+U-Boot chooses the file in it at every boot, in ``fdtfile``:
+
+* ``qcom-msm8974pro-fairphone-fp2.dtb``, the phone, by default,
+* ``qcom-msm8974pro-fairphone-fp2-rig.dtb``, the carrier, when the
+  ``fp2_carrier`` command, run after the USB scan of a boot as USB host,
+  finds the carrier's hub (a LAN9514, ``0424:9514``) on the micro-USB port
+  and no battery is fitted. A battery keeps the phone tree.
+
+These variables describe the boot and are set again at every boot, never
+kept from a saved environment:
+
+* ``battery``: ``1`` when the PM8941 charger detects a battery,
+* ``carrier``: ``limeboard`` on the carrier, unset otherwise,
+* ``carrier_rev``: the ``bcdDevice``, in hexadecimal, of the carrier's I/O
+  microcontroller (manufacturer "Citronics", product "Limeboard I/O") when
+  present, which never changes the device tree,
+* ``fdtfile``.
+
+The boot log shows, e.g.::
+
+  Battery: absent
+  Carrier: Limeboard (hub 0424:9514)
+  Carrier: Citronics Limeboard I/O, revision 0100, serial <serial>
+
+In the device tree it boots, U-Boot enables the display subsystem, DSI0 and
+its PHY when LK set up a panel and disables them otherwise. Without a
+battery or a carrier, it lowers the charger's
+``qcom,minimum-input-voltage`` to 4.3 V, as on the carrier. It appends the
+setup to the kernel command line, which also tells the operating system
+that U-Boot chose the device tree::
+
+  citronics.carrier=limeboard|none citronics.battery=0|1 citronics.display=0|1
