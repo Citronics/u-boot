@@ -69,6 +69,42 @@ static bool fp2_usb_id_grounded(void)
 	return val >= 0 && !(val & USB_ID_RT_STS);
 }
 
+/* PM8941 SMBB charger: battery presence */
+#define PM8941_SMBB_BAT_PRES_STATUS	0x1208
+#define BAT_PRES_STATUS_PRESENT		BIT(7)
+
+static bool fp2_battery_present(void)
+{
+	struct udevice *pmic;
+	int val;
+
+	if (uclass_get_device_by_name(UCLASS_PMIC, "pm8941@0", &pmic))
+		return false;
+
+	val = pmic_reg_read(pmic, PM8941_SMBB_BAT_PRES_STATUS);
+	if (val < 0) {
+		log_err("Battery: presence unknown (%d)\n", val);
+		return false;
+	}
+
+	return val & BAT_PRES_STATUS_PRESENT;
+}
+
+/*
+ * The OS image holds a device tree for each setup, in the directory the
+ * "fdtdir" of its extlinux.conf names: the phone one, and one for the
+ * Limeboard carrier, which has no battery and no panel.
+ */
+#define FP2_FDT_PHONE	"qcom-msm8974pro-fairphone-fp2.dtb"
+#define FP2_FDT_CARRIER	"qcom-msm8974pro-fairphone-fp2-rig.dtb"
+
+static void fp2_set_phone(void)
+{
+	env_set("carrier", NULL);
+	env_set("carrier_rev", NULL);
+	env_set("fdtfile", FP2_FDT_PHONE);
+}
+
 /*
  * A saved environment holds all the variables of the U-Boot that saved it,
  * its boot commands included: kept across an update, it would boot the way
@@ -117,13 +153,20 @@ int misc_init_r(void)
  * Variables describing this boot only, which a saved environment must not
  * carry over: without a display, the environment skips the key menu meant
  * for the screen; the USB role decides the boot order; the userdata block
- * map is created again.
+ * map is created again; the setup (battery, carrier) chooses the device
+ * tree, the phone one until a carrier is found.
  */
 void qcom_late_init(void)
 {
+	bool battery = fp2_battery_present();
+
 	env_set("headless", fp2_display_on() ? NULL : "1");
 	env_set("usb_id_host", fp2_usb_id_grounded() ? "1" : NULL);
 	env_set("ud_dev", NULL);
+	env_set("battery", battery ? "1" : NULL);
+	fp2_set_phone();
+
+	log_info("Battery: %s\n", battery ? "present" : "absent");
 }
 
 /*
