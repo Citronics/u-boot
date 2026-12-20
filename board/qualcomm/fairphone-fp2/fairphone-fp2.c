@@ -364,15 +364,21 @@ static int fp2_fixup_display(void *blob)
 	if (mdss < 0)
 		return 0;
 
+	/*
+	 * Writing a status can resize it ("okay" <-> "disabled") and move
+	 * every later node: look DSI0 up only after the MDSS write.
+	 */
+	ret = fdt_set_node_status(blob, mdss, status);
+	if (ret)
+		return ret;
+
 	/* DSI0 comes first among the DSI controllers of the MDSS */
 	fdt_for_each_subnode(dsi, blob, mdss) {
 		if (!fdt_node_check_compatible(blob, dsi, "qcom,mdss-dsi-ctrl"))
 			break;
 	}
-
-	ret = fdt_set_node_status(blob, mdss, status);
-	if (ret || dsi < 0)
-		return ret;
+	if (dsi < 0)
+		return 0;
 
 	ret = fdt_set_node_status(blob, dsi, status);
 	if (ret)
